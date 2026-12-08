@@ -115,71 +115,100 @@ MutAA <- var_list %>%
   bind_rows() %>% 
   setDT()
 
-#don't care about synonymous mutations
-dt <- MutAA[new_AA != org_AA]
+# Don't care about synonymous mutations
+if (nrow(MutAA) == 0) {
+  message("No mutations found for segment: ", segment)
+  dt <- MutAA
+} else {
+  dt <- MutAA[new_AA != org_AA]
+}
 
-dt[, mut_lable := paste0(org_AA,gene_codonIDX,new_AA)]
-dt[, mut_lable_nuc := paste0(REF,POS,ALT)]
+if (nrow(dt) > 0) {
+  dt[, mut_lable := paste0(org_AA,gene_codonIDX,new_AA)]
+  dt[, mut_lable_nuc := paste0(REF,POS,ALT)]
 
-dt = merge(dt,location_translation,
-           by.x=c('location_code'),
-           by.y=c('code'))
-
-
-#formatting for Dashboard to jason format
-#coverage below 100 reads is not trustworthy
-dt[DP >= 100, AF := AF]
-dt[DP < 100, AF := NA_real_]
-colnames(dt)[colnames(dt) == "sample_name"] <- "submissionId"
-
-#placeholder lineage information
-dt[, lineage_name := "something"]
-dt[, lineage_abundance := NA_real_]
-
-#formatting for Dashboard to jason format
-dt_dash_aa = dt[,c("submissionId","date","location","mut_lable","AF","lineage_name","lineage_abundance")]
-dt_dash_aa[, aminoAcidMutationFrequencies := sapply(1:.N, function(i) setNames(list(AF[i]), mut_lable[i]))]
-dt_dash_aa[, lineageFrequencyEstimates := sapply(1:.N, function(i) setNames(list(lineage_abundance[i]), lineage_name[i]))]
-
-dt_dash_aa = dt_dash_aa[, .(aminoAcidMutationFrequencies = paste0("{", paste(sprintf('"%s": %.6f', mut_lable, AF), 
-                                                                             collapse = ", "), "}"),
-                            lineageFrequencyEstimates = paste0("{", paste(sprintf('"%s": %.6f',lineage_name,lineage_abundance), 
-                                                                          collapse = ", "), "}")),
-                        by = .(submissionId, date, location)]
+  dt = merge(dt,location_translation,
+            by.x=c('location_code'),
+            by.y=c('code'))
 
 
-dt_dash_nuc = dt[,c("submissionId","date","location","mut_lable_nuc","AF","lineage_name","lineage_abundance")]
-dt_dash_nuc[, nucleotideMutationFrequencies := sapply(1:.N, function(i) setNames(list(AF[i]), mut_lable_nuc[i]))]
-dt_dash_nuc[, lineageFrequencyEstimates := sapply(1:.N, function(i) setNames(list(lineage_abundance[i]), lineage_name[i]))]
+  #formatting for Dashboard to jason format
+  #coverage below 100 reads is not trustworthy
+  dt[DP >= 100, AF := AF]
+  dt[DP < 100, AF := NA_real_]
+  colnames(dt)[colnames(dt) == "sample_name"] <- "submissionId"
 
-dt_dash_nuc = dt_dash_nuc[, .(nucleotideMutationFrequencies = paste0("{", paste(sprintf('"%s": %.6f', mut_lable_nuc, AF), 
-                                                                                collapse = ", "), "}"),
-                              lineageFrequencyEstimates = paste0("{", paste(sprintf('"%s": %.6f', lineage_name,lineage_abundance), 
+  #placeholder lineage information
+  dt[, lineage_name := "something"]
+  dt[, lineage_abundance := NA_real_]
+
+  #formatting for Dashboard to jason format
+  dt_dash_aa = dt[,c("submissionId","date","location","mut_lable","AF","lineage_name","lineage_abundance")]
+  dt_dash_aa[, aminoAcidMutationFrequencies := sapply(1:.N, function(i) setNames(list(AF[i]), mut_lable[i]))]
+  dt_dash_aa[, lineageFrequencyEstimates := sapply(1:.N, function(i) setNames(list(lineage_abundance[i]), lineage_name[i]))]
+
+  dt_dash_aa = dt_dash_aa[, .(aminoAcidMutationFrequencies = paste0("{", paste(sprintf('"%s": %.6f', mut_lable, AF), 
+                                                                              collapse = ", "), "}"),
+                              lineageFrequencyEstimates = paste0("{", paste(sprintf('"%s": %.6f',lineage_name,lineage_abundance), 
                                                                             collapse = ", "), "}")),
                           by = .(submissionId, date, location)]
 
 
-dt_out = merge(dt_dash_aa,dt_dash_nuc) 
-dt_out[, reference := segment]
-dt_out[, primerProtocol := "EAWAG_11_24"]
+  dt_dash_nuc = dt[,c("submissionId","date","location","mut_lable_nuc","AF","lineage_name","lineage_abundance")]
+  dt_dash_nuc[, nucleotideMutationFrequencies := sapply(1:.N, function(i) setNames(list(AF[i]), mut_lable_nuc[i]))]
+  dt_dash_nuc[, lineageFrequencyEstimates := sapply(1:.N, function(i) setNames(list(lineage_abundance[i]), lineage_name[i]))]
 
-#need to do it manually here, because before nummeric value is expected
-dt_out[, `:=`(
-  lineageFrequencyEstimates = str_replace_all(lineageFrequencyEstimates, "NA","null"),
-  aminoAcidMutationFrequencies = str_replace_all(aminoAcidMutationFrequencies, "NA", "null"),
-  nucleotideMutationFrequencies = str_replace_all(nucleotideMutationFrequencies, "NA", "null")
-)]
+  dt_dash_nuc = dt_dash_nuc[, .(nucleotideMutationFrequencies = paste0("{", paste(sprintf('"%s": %.6f', mut_lable_nuc, AF), 
+                                                                                  collapse = ", "), "}"),
+                                lineageFrequencyEstimates = paste0("{", paste(sprintf('"%s": %.6f', lineage_name,lineage_abundance), 
+                                                                              collapse = ", "), "}")),
+                            by = .(submissionId, date, location)]
+
+
+  dt_out = merge(dt_dash_aa,dt_dash_nuc) 
+  dt_out[, reference := segment]
+  dt_out[, primerProtocol := "EAWAG_11_24"]
+
+  #need to do it manually here, because before nummeric value is expected
+  dt_out[, `:=`(
+    lineageFrequencyEstimates = str_replace_all(lineageFrequencyEstimates, "NA","null"),
+    aminoAcidMutationFrequencies = str_replace_all(aminoAcidMutationFrequencies, "NA", "null"),
+    nucleotideMutationFrequencies = str_replace_all(nucleotideMutationFrequencies, "NA", "null")
+  )]
+} else {
+
+  message("No non-synonymous mutations found for segment: ", segment)
+  message("Creating empty output tables.")
+
+  dt <- data.table(
+    submissionId = character(),
+    date = character(),
+    location = character(),
+    mut_lable = character(),
+    mut_lable_nuc = character(),
+    AF = numeric(),
+    lineage_name = character(),
+    lineage_abundance = numeric()
+  )
+
+  dt_out <- data.table(
+    submissionId = character(),
+    date = character(),
+    location = character(),
+    aminoAcidMutationFrequencies = character(),
+    lineageFrequencyEstimates = character(),
+    nucleotideMutationFrequencies = character(),
+    reference = character(),
+    primerProtocol = character()
+  )
+}
 
 ###Outputting###
-
-
 dir_out <-  paste0(dir_euler,"/mutation_frequencies/")
-
 if (!dir.exists(dir_out)){
   dir.create(dir_out)
 }
-
 fwrite(dt,paste0(dir_out,"/0_table_for_plotting/",segment,"_Mutations.tsv"))
 fwrite(dt_out,paste0(dir_out,latest_batch,"_",segment,"_Mutations_Dashboard.tsv"),
-       sep = "\t", quote = FALSE, na = "null")
+      sep = "\t", quote = FALSE, na = "null")
 
